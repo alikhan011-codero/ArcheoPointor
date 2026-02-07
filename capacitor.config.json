@@ -1,0 +1,13 @@
+
+{
+  "appId": "com.archx.akbauyr",
+  "appName": "Arch-X Akbauyr",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

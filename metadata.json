@@ -1,0 +1,9 @@
+{
+  "name": "ArcheoPoint",
+  "description": "Система управления археологическими данными и ИИ-анализа находок",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}

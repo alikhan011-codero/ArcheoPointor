@@ -1,0 +1,24 @@
+
+{
+  "name": "ArcheoPoint",
+  "short_name": "ArcheoPoint",
+  "description": "Система управления археологическими данными и ИИ-анализа находок",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050505",
+  "theme_color": "#ffb100",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2092/2092208.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2092/2092208.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}
