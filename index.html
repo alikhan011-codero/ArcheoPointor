@@ -4,49 +4,43 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>ArcheoPoint</title>
+  <title>ArcheoPointor Pro</title>
   
-  <!-- Apple Mobile Web App Settings -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="ArcheoPoint">
-  
   <meta name="theme-color" content="#050608">
-  <meta name="description" content="ArcheoPoint - Профессиональная система полевой фиксации и ИИ-анализа">
-  
-  <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css">
-  
-  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2092/2092208.png">
   <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/2092/2092208.png">
 
   <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
-  
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-  
+  <link rel="stylesheet" href="style.css">
+
   <script type="importmap">
 {
   "imports": {
-    "react-dom/": "https://esm.sh/react-dom@^19.2.4/",
-    "@google/genai": "https://esm.sh/@google/genai@^1.40.0",
+    "react": "https://esm.sh/react@19.0.0",
+    "react-dom": "https://esm.sh/react-dom@19.0.0",
+    "react-dom/client": "https://esm.sh/react-dom@19.0.0/client",
+    "lucide-react": "https://esm.sh/lucide-react@0.463.0?external=react",
+    "@google/genai": "https://esm.sh/@google/genai@1.40.0",
     "react/": "https://esm.sh/react@^19.2.4/",
-    "react": "https://esm.sh/react@^19.2.4",
-    "lucide-react": "https://esm.sh/lucide-react@^0.563.0"
+    "vite": "https://esm.sh/vite@^7.3.1",
+    "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.3",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.4/"
   }
 }
 </script>
 </head>
-<body class="bg-[#050608] text-[#f8fafc] font-['Inter'] antialiased">
-  <div id="root"></div>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js')
-          .then(reg => console.log('SW Registered'))
-          .catch(err => console.log('SW Registration Failed', err));
-      });
-    }
-  </script>
+<body>
+  <div id="root">
+    <!-- Начальный загрузчик, который будет заменен React-приложением -->
+    <div id="initial-loading" style="height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#050608; font-family: 'Inter', sans-serif;">
+      <div style="width:40px; height:40px; border:3px solid rgba(255,177,0,0.1); border-top-color:#ffb100; border-radius:50%; animation:spin 1s linear infinite;"></div>
+      <p style="color:#ffb100; font-size:10px; font-weight:bold; margin-top:20px; letter-spacing:4px; text-transform:uppercase;">Initializing ArcheoPro...</p>
+    </div>
+  </div>
+  <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
+  <script type="module" src="index.tsx"></script>
 </body>
 </html>

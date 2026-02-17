@@ -1,6 +1,6 @@
 {
-  "name": "ArcheoPoint",
-  "description": "Система управления археологическими данными и ИИ-анализа находок",
+  "name": "archeopointor-pro",
+  "description": "Профессиональная система управления археологическими данными и ИИ-анализа",
   "requestFramePermissions": [
     "camera",
     "microphone",

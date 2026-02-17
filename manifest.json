@@ -1,8 +1,8 @@
 
 {
-  "name": "ArcheoPoint",
-  "short_name": "ArcheoPoint",
-  "description": "Система управления археологическими данными и ИИ-анализа находок",
+  "name": "ArcheoPointor Pro",
+  "short_name": "ArcheoPro",
+  "description": "Профессиональная система управления археологическими данными и ИИ-анализа",
   "start_url": ".",
   "display": "standalone",
   "orientation": "portrait",

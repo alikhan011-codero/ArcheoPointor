@@ -4,6 +4,7 @@ import { TransformationResult } from "../types";
 
 export class GeminiService {
   async transformCode(htmlCode: string, cssCode: string): Promise<TransformationResult> {
+    // Создаем экземпляр прямо перед вызовом для актуальности ключа
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
     const prompt = `
@@ -31,22 +32,22 @@ export class GeminiService {
           responseSchema: {
             type: Type.OBJECT,
             properties: {
-              reactCode: { type: Type.STRING },
-              explanation: { type: Type.STRING },
-              suggestions: { type: Type.ARRAY, items: { type: Type.STRING } },
-              components: { type: Type.ARRAY, items: { type: Type.STRING } }
+              reactCode: { type: Type.STRING, description: 'The generated React code.' },
+              explanation: { type: Type.STRING, description: 'Detailed explanation of choices.' },
+              suggestions: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'UI/UX suggestions.' },
+              components: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Extracted components.' }
             },
             required: ['reactCode', 'explanation', 'suggestions', 'components'],
           },
-          // Правило: при использовании thinkingBudget обязательно указывать maxOutputTokens
-          maxOutputTokens: 20000,
-          thinkingConfig: { thinkingBudget: 10000 }
+          thinkingConfig: { thinkingBudget: 16000 }
         },
       });
 
-      return JSON.parse(response.text || '{}') as TransformationResult;
+      // Используем свойство .text напрямую
+      const jsonStr = response.text || '{}';
+      return JSON.parse(jsonStr) as TransformationResult;
     } catch (error) {
-      console.error("Gemini Error:", error);
+      console.error("Gemini Analytical Error:", error);
       throw error;
     }
   }
