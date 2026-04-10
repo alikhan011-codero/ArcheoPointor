@@ -18,7 +18,7 @@ const FieldJournal: React.FC<Props> = ({ data }) => {
   const generateAIReport = async () => {
     setIsGenerating(true);
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || process.env.API_KEY });
       const recentContext = artifacts.slice(0, 5).map(a => `${a.name} (${a.material}) в квадрате ${a.square}`).join(', ');
       
       const response = await ai.models.generateContent({
@@ -29,7 +29,7 @@ const FieldJournal: React.FC<Props> = ({ data }) => {
                   Сделай акцент на значимости предметов. Тон научный.`
       });
 
-      setReport(response.text);
+      setReport(response.text || "Не удалось сгенерировать отчет.");
     } catch (e) {
       setReport("Ошибка при генерации отчета.");
     } finally {

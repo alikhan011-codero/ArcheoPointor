@@ -3,8 +3,9 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Sketch } from '../types';
 import { 
   Upload, Compass, Trash2, Save, Eraser, PenTool, Undo2, Redo2,
-  Minus, Grid, Image as ImageIcon, Palette, X
+  Minus, Grid, Image as ImageIcon, Palette, X, Sparkles, Loader2, Wand2, Zap
 } from 'lucide-react';
+import { GoogleGenAI } from "@google/genai";
 
 interface Props {
   onSave: (sketch: Sketch) => void;
@@ -25,6 +26,9 @@ const SketchBoard: React.FC<Props> = ({ onSave, initialData, onUpdate }) => {
   const [showGrid, setShowGrid] = useState(true);
   const [history, setHistory] = useState<string[]>([]);
   const [historyStep, setHistoryStep] = useState(-1);
+  const [isTransforming, setIsTransforming] = useState(false);
+  const [isVectorizing, setIsVectorizing] = useState(false);
+  const [svgResult, setSvgResult] = useState<string | null>(null);
 
   // Инициализация холста
   useEffect(() => {
@@ -144,12 +148,113 @@ const SketchBoard: React.FC<Props> = ({ onSave, initialData, onUpdate }) => {
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = () => setOverlay(reader.result as string);
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        setOverlay(dataUrl);
+        // Automatically offer transformation if it's a new upload
+      };
       reader.readAsDataURL(file);
     }
   };
 
-  const handleFinalSave = () => {
+  const handleAISketch = async () => {
+    if (!overlay) return;
+    setIsTransforming(true);
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || process.env.API_KEY });
+      const base64Data = overlay.split(',')[1];
+      
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash-image',
+        contents: {
+          parts: [
+            { inlineData: { mimeType: "image/jpeg", data: base64Data } },
+            { text: "Преобразуй это фото артефакта в профессиональный археологический чертеж в технике точечной графики (stippling/pointillism). Используй только черные точки и тонкие линии на чистом белом фоне. Передай объем, тени и текстуру предмета исключительно с помощью плотности точек, как это делают художники-археологи вручную. Удали фон. Результат должен выглядеть как высококачественная научная иллюстрация, выполненная пером и тушью точечным методом для публикации в монографии." }
+          ]
+        }
+      });
+
+      const candidates = response.candidates;
+      const parts = candidates?.[0]?.content?.parts;
+      const part = parts?.find(p => p.inlineData);
+      
+      if (part?.inlineData) {
+        const newSketch = `data:image/png;base64,${part.inlineData.data}`;
+        
+        // Draw the result directly onto the canvas
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
+          const img = new Image();
+          img.onload = () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            // Maintain aspect ratio
+            const hRatio = canvas.width / img.width;
+            const vRatio = canvas.height / img.height;
+            const ratio = Math.min(hRatio, vRatio);
+            const centerShiftX = (canvas.width - img.width * ratio) / 2;
+            const centerShiftY = (canvas.height - img.height * ratio) / 2;
+            ctx.drawImage(img, 0, 0, img.width, img.height, centerShiftX, centerShiftY, img.width * ratio, img.height * ratio);
+            saveHistory();
+            setOverlay(null); // Remove overlay as it's now on canvas
+          };
+          img.src = newSketch;
+        }
+      }
+    } catch (err) {
+      console.error("AI Transformation failed:", err);
+      alert("Ошибка ИИ-трансформации. Попробуйте еще раз.");
+    } finally {
+      setIsTransforming(false);
+    }
+  };
+
+  const handleVectorize = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    
+    setIsVectorizing(true);
+    setSvgResult(null);
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || process.env.API_KEY });
+      const base64Data = canvas.toDataURL('image/png').split(',')[1];
+      
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash-image',
+        contents: {
+          parts: [
+            { inlineData: { mimeType: "image/png", data: base64Data } },
+            { text: "Векторизуй этот чертеж. Верни строго валидный SVG код, который представляет собой чистую векторную отрисовку этого предмета. Используй только черные линии (stroke='#000000') на прозрачном фоне. Линии должны быть плавными и точными. Не добавляй никакого текста, растровых изображений или лишних элементов. Только <svg> тег с путями <path> или <polyline>." }
+          ]
+        }
+      });
+
+      const svgCode = response.text?.match(/<svg[\s\S]*?<\/svg>/)?.[0];
+      if (svgCode) {
+        setSvgResult(svgCode);
+      } else {
+        throw new Error("SVG not found in response");
+      }
+    } catch (err) {
+      console.error("Vectorization failed:", err);
+      alert("Ошибка векторизации. Попробуйте еще раз.");
+    } finally {
+      setIsVectorizing(false);
+    }
+  };
+
+  const downloadSVG = () => {
+    if (!svgResult) return;
+    const blob = new Blob([svgResult], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vector_sketch_${Date.now()}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleFinalSave = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -158,12 +263,20 @@ const SketchBoard: React.FC<Props> = ({ onSave, initialData, onUpdate }) => {
     exportCanvas.height = canvas.height;
     const ectx = exportCanvas.getContext('2d')!;
 
+    // Background color (paper feel)
     ectx.fillStyle = '#fcfaf5';
     ectx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
 
     if (overlay) {
-      const img = new Image();
-      img.onload = () => {
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const i = new Image();
+          i.crossOrigin = "anonymous";
+          i.onload = () => resolve(i);
+          i.onerror = reject;
+          i.src = overlay;
+        });
+
         ectx.globalAlpha = opacity;
         const hRatio = canvas.width / img.width;
         const vRatio = canvas.height / img.height;
@@ -171,29 +284,21 @@ const SketchBoard: React.FC<Props> = ({ onSave, initialData, onUpdate }) => {
         const centerShiftX = (canvas.width - img.width * ratio) / 2;
         const centerShiftY = (canvas.height - img.height * ratio) / 2;
         ectx.drawImage(img, 0, 0, img.width, img.height, centerShiftX, centerShiftY, img.width * ratio, img.height * ratio);
-        
         ectx.globalAlpha = 1.0;
-        ectx.drawImage(canvas, 0, 0);
-        
-        onSave({ 
-          id: `PLN-${Date.now()}`, 
-          name: 'ЧЕРТЕЖ', 
-          image: exportCanvas.toDataURL('image/png'), 
-          date: new Date().toLocaleString(), 
-          type: 'sketch' 
-        });
-      };
-      img.src = overlay;
-    } else {
-      ectx.drawImage(canvas, 0, 0);
-      onSave({ 
-        id: `PLN-${Date.now()}`, 
-        name: 'ЧЕРТЕЖ', 
-        image: exportCanvas.toDataURL('image/png'), 
-        date: new Date().toLocaleString(), 
-        type: 'sketch' 
-      });
+      } catch (err) {
+        console.error("Failed to load overlay for saving:", err);
+      }
     }
+
+    ectx.drawImage(canvas, 0, 0);
+    
+    onSave({ 
+      id: `PLN-${Date.now()}`, 
+      name: 'ЧЕРТЕЖ', 
+      image: exportCanvas.toDataURL('image/png'), 
+      date: new Date().toLocaleString(), 
+      type: 'sketch' 
+    });
   };
 
   return (
@@ -294,18 +399,53 @@ const SketchBoard: React.FC<Props> = ({ onSave, initialData, onUpdate }) => {
                 {overlay && <button onClick={() => setOverlay(null)} className="text-red-500 p-1 hover:bg-red-500/10 rounded-md"><X size={14}/></button>}
               </div>
               {!overlay ? (
-                <label className="w-full bg-white/5 border border-white/10 border-dashed rounded-xl p-6 flex flex-col items-center justify-center cursor-pointer hover:border-[#ffb100]/50 transition-all group">
-                  <Upload size={20} className="text-slate-600 group-hover:text-[#ffb100] mb-2" />
-                  <span className="text-[8px] font-black uppercase text-slate-600">Загрузить скан</span>
-                  <input type="file" className="hidden" onChange={handleUpload} accept="image/*" />
-                </label>
-              ) : (
-                <div className="space-y-3">
+              <label className="w-full bg-white/5 border border-white/10 border-dashed rounded-xl p-6 flex flex-col items-center justify-center cursor-pointer hover:border-[#ffb100]/50 transition-all group">
+                <Upload size={20} className="text-slate-600 group-hover:text-[#ffb100] mb-2" />
+                <span className="text-[8px] font-black uppercase text-slate-600">Загрузить скан</span>
+                <input type="file" className="hidden" onChange={handleUpload} accept="image/*" />
+              </label>
+            ) : (
+              <div className="space-y-4">
+                <button 
+                  onClick={handleAISketch}
+                  disabled={isTransforming}
+                  className="w-full bg-[#ffb100] text-black p-4 rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-2 shadow-lg hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50 disabled:scale-100"
+                >
+                  {isTransforming ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
+                  {isTransforming ? 'Трансформация...' : 'Нейро-Чертеж (AI)'}
+                </button>
+
+                <div className="space-y-3 p-4 bg-white/5 rounded-xl border border-white/10">
                   <div className="flex justify-between text-[9px] font-black uppercase text-slate-500 tracking-widest">
-                    <span>Прозрачность</span>
+                    <span>Прозрачность подложки</span>
                     <span>{Math.round(opacity * 100)}%</span>
                   </div>
-                  <input type="range" min="0" max="100" value={opacity * 100} onChange={e => setOpacity(parseInt(e.target.value) / 100)} className="w-full h-1 bg-white/5 accent-slate-600 appearance-none rounded-full cursor-pointer" />
+                  <input type="range" min="0" max="100" value={opacity * 100} onChange={e => setOpacity(parseInt(e.target.value) / 100)} className="w-full h-1 bg-white/5 accent-[#ffb100] appearance-none rounded-full cursor-pointer" />
+                </div>
+              </div>
+            )}
+            </div>
+
+            <div className="space-y-3 pt-4 border-t border-white/5">
+              <button 
+                onClick={handleVectorize}
+                disabled={isVectorizing}
+                className="w-full bg-white/5 border border-white/10 p-4 rounded-xl text-[9px] font-black uppercase flex items-center justify-center gap-2 text-slate-300 hover:text-[#ffb100] transition-all disabled:opacity-50"
+              >
+                {isVectorizing ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} className="text-[#ffb100]" />}
+                Векторизовать (SVG)
+              </button>
+
+              {svgResult && (
+                <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl space-y-3 animate-in fade-in zoom-in-95">
+                  <p className="text-[8px] font-black text-emerald-500 uppercase text-center">Вектор готов!</p>
+                  <div className="w-full aspect-square bg-white rounded-lg p-2 flex items-center justify-center overflow-hidden border border-white/10" dangerouslySetInnerHTML={{ __html: svgResult }} />
+                  <button 
+                    onClick={downloadSVG}
+                    className="w-full bg-emerald-500 text-white py-2 rounded-lg text-[8px] font-black uppercase hover:bg-emerald-600 transition-colors"
+                  >
+                    Скачать SVG
+                  </button>
                 </div>
               )}
             </div>

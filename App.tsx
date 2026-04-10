@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo, Suspense, useRef } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, useRef, useCallback } from 'react';
 import { 
   LayoutDashboard, PlusCircle, PenTool, Database, Search, 
   Landmark, User, Menu, Settings, BookOpen, Map as MapIcon, 
@@ -7,9 +7,9 @@ import {
   ShieldCheck, Loader2, Tag, FileText, Ruler, ExternalLink, 
   Mic, Square, FileOutput, Trash2, Zap, BrainCircuit, Scan, 
   Globe, WifiOff, Share2, Info, Send, Sparkles, Network, ScrollText,
-  TrendingUp, BarChart3, Target, CloudSun, CheckCircle2, ShieldAlert
+  TrendingUp, BarChart3, Target, CloudSun, CheckCircle2, ShieldAlert, LogOut
 } from 'lucide-react';
-import { View, AppData, Artifact } from './types';
+import { View, AppData, Artifact, CategoryIcons } from './types';
 import { FULL_AKBAUYR_DATA } from './data';
 
 // Импорт компонентов (теперь они стилизованы под единый стандарт)
@@ -22,20 +22,26 @@ import FieldJournal from './views/FieldJournal';
 import ArchaeoMap from './views/ArchaeoMap';
 import ArchaeoChat from './views/ArchaeoChat';
 import SystemHub from './views/SystemHub';
+import Auth from './views/Auth';
 
 const DB_KEY = 'ARCHEOPOINT_MASTER_PRO_V2';
+const ICONS_KEY = 'ARCHEOPOINT_CATEGORY_ICONS';
+const TOKEN_KEY = 'ARCHEOPOINT_TOKEN';
+const USER_KEY = 'ARCHEOPOINT_USER';
 
 const App: React.FC = () => {
+  const [token, setToken] = useState<string | null>(localStorage.getItem(TOKEN_KEY));
+  const [user, setUser] = useState<any>(JSON.parse(localStorage.getItem(USER_KEY) || 'null'));
+  const [isSyncing, setIsSyncing] = useState(false);
+
   const [currentView, setCurrentView] = useState<View>(View.DASHBOARD);
   const [data, setData] = useState<AppData>([]);
+  const [categoryIcons, setCategoryIcons] = useState<CategoryIcons>({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [prefilled, setPrefilled] = useState<Partial<Artifact> | null>(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   useEffect(() => {
-    const saved = localStorage.getItem(DB_KEY);
-    setData(saved ? JSON.parse(saved) : FULL_AKBAUYR_DATA);
-    
     const handleStatus = () => setIsOnline(navigator.onLine);
     window.addEventListener('online', handleStatus);
     window.addEventListener('offline', handleStatus);
@@ -45,9 +51,97 @@ const App: React.FC = () => {
     };
   }, []);
 
+  // Fetch data from server when logged in
   useEffect(() => {
-    if (data.length > 0) localStorage.setItem(DB_KEY, JSON.stringify(data));
-  }, [data]);
+    if (!token) return;
+    
+    const fetchData = async () => {
+      try {
+        const res = await fetch('/api/data', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const serverData = await res.json();
+          setData(serverData.data?.length ? serverData.data : FULL_AKBAUYR_DATA);
+          setCategoryIcons(serverData.categoryIcons || {});
+        } else if (res.status === 401) {
+          handleLogout();
+        }
+      } catch (err) {
+        console.error('Failed to fetch data, falling back to local storage', err);
+        const saved = localStorage.getItem(`${DB_KEY}_${user?.id}`);
+        setData(saved ? JSON.parse(saved) : FULL_AKBAUYR_DATA);
+        const savedIcons = localStorage.getItem(`${ICONS_KEY}_${user?.id}`);
+        if (savedIcons) setCategoryIcons(JSON.parse(savedIcons));
+      }
+    };
+    
+    fetchData();
+  }, [token]);
+
+  // Sync data to server and local storage
+  const syncData = useCallback(async (newData: AppData, newIcons: CategoryIcons) => {
+    if (!token || !user) return;
+    
+    // Save locally first
+    localStorage.setItem(`${DB_KEY}_${user.id}`, JSON.stringify(newData));
+    localStorage.setItem(`${ICONS_KEY}_${user.id}`, JSON.stringify(newIcons));
+    
+    if (!isOnline) return;
+
+    setIsSyncing(true);
+    try {
+      await fetch('/api/data', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ data: newData, categoryIcons: newIcons })
+      });
+    } catch (err) {
+      console.error('Failed to sync data to server', err);
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [token, user, isOnline]);
+
+  // Wrap state setters to trigger sync
+  const handleSetData = (newData: AppData | ((prev: AppData) => AppData)) => {
+    setData(prev => {
+      const updated = typeof newData === 'function' ? newData(prev) : newData;
+      syncData(updated, categoryIcons);
+      return updated;
+    });
+  };
+
+  const handleSetCategoryIcons = (newIcons: CategoryIcons | ((prev: CategoryIcons) => CategoryIcons)) => {
+    setCategoryIcons(prev => {
+      const updated = typeof newIcons === 'function' ? newIcons(prev) : newIcons;
+      syncData(data, updated);
+      return updated;
+    });
+  };
+
+  const handleLogin = (newToken: string, newUser: any) => {
+    localStorage.setItem(TOKEN_KEY, newToken);
+    localStorage.setItem(USER_KEY, JSON.stringify(newUser));
+    setToken(newToken);
+    setUser(newUser);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    setToken(null);
+    setUser(null);
+    setData([]);
+    setCategoryIcons({});
+  };
+
+  if (!token) {
+    return <Auth onLogin={handleLogin} />;
+  }
 
   const navItems = [
     { id: View.DASHBOARD, label: 'Аналитика', icon: LayoutDashboard },
@@ -63,16 +157,16 @@ const App: React.FC = () => {
 
   const renderView = () => {
     switch(currentView) {
-      case View.DASHBOARD: return <Dashboard data={data} onImport={setData} onClear={() => setData([])} />;
-      case View.FIXATION: return <Fixation onSave={a => { setData([a, ...data]); setPrefilled(null); setCurrentView(View.DATABASE); }} count={data.length} prefill={prefilled} />;
-      case View.SKETCH: return <SketchBoard onSave={s => { setData([s, ...data]); setCurrentView(View.DASHBOARD); }} initialData={null} onUpdate={() => {}} />;
-      case View.DATABASE: return <Registry data={data} onDelete={id => setData(data.filter(i => i.id !== id))} />;
+      case View.DASHBOARD: return <Dashboard data={data} onImport={handleSetData} onClear={() => handleSetData([])} />;
+      case View.FIXATION: return <Fixation onSave={a => { handleSetData([a, ...data]); setPrefilled(null); setCurrentView(View.DATABASE); }} count={data.length} prefill={prefilled} />;
+      case View.SKETCH: return <SketchBoard onSave={s => { handleSetData([s, ...data]); setCurrentView(View.DASHBOARD); }} initialData={null} onUpdate={() => {}} />;
+      case View.DATABASE: return <Registry data={data} onDelete={id => handleSetData(data.filter(i => i.id !== id))} categoryIcons={categoryIcons} onUpdateIcons={handleSetCategoryIcons} onUpdateItem={updatedItem => handleSetData(data.map(i => i.id === updatedItem.id ? updatedItem : i))} />;
       case View.LENS: return <ArchaeoLens data={data} onExportToFixation={d => { setPrefilled(d); setCurrentView(View.FIXATION); }} />;
       case View.JOURNAL: return <FieldJournal data={data} />;
       case View.MAP: return <ArchaeoMap data={data} />;
       case View.AI_CHAT: return <ArchaeoChat data={data} />;
       case View.SYSTEM: return <SystemHub data={data} />;
-      default: return <Dashboard data={data} onImport={setData} onClear={() => setData([])} />;
+      default: return <Dashboard data={data} onImport={handleSetData} onClear={() => handleSetData([])} />;
     }
   };
 
@@ -139,16 +233,21 @@ const App: React.FC = () => {
            <div className="flex items-center gap-6">
               <div className="text-right hidden sm:block">
                 <p className="text-[9px] font-black uppercase text-slate-500 tracking-widest">Оператор</p>
-                <p className="text-[10px] font-black text-white uppercase tracking-widest">Master Specialist</p>
+                <p className="text-[10px] font-black text-white uppercase tracking-widest">{user?.username || 'Master Specialist'}</p>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-center shadow-inner hover:border-[#ffb100]/40 transition-all cursor-pointer group">
-                <User size={20} className="text-[#ffb100] group-hover:scale-110 transition-transform" />
-              </div>
+              <button onClick={handleLogout} className="w-12 h-12 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-center shadow-inner hover:border-red-500/40 hover:text-red-500 transition-all cursor-pointer group" title="Выйти">
+                <LogOut size={20} className="text-[#ffb100] group-hover:text-red-500 group-hover:scale-110 transition-all" />
+              </button>
            </div>
         </header>
 
         <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-12 relative bg-radial-at-tr from-white/[0.01] via-transparent to-transparent">
            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-[#ffb100]/20 to-transparent opacity-50" />
+           {isSyncing && (
+             <div className="absolute top-4 right-4 flex items-center gap-2 text-[9px] font-black uppercase text-[#ffb100] tracking-widest bg-black/40 px-3 py-1.5 rounded-lg border border-[#ffb100]/20 z-50 animate-pulse">
+               <Loader2 size={12} className="animate-spin" /> Синхронизация...
+             </div>
+           )}
            <Suspense fallback={
              <div className="h-full flex flex-col items-center justify-center animate-pulse">
                <Loader2 size={48} className="animate-spin text-[#ffb100] mb-4" />

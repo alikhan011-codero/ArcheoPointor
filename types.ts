@@ -1,4 +1,6 @@
 
+export type CategoryIcons = Record<string, string>;
+
 export interface Artifact {
   id: string;
   name: string;
@@ -16,6 +18,7 @@ export interface Artifact {
   lat?: number;
   lng?: number;
   museum?: string;
+  model3d?: string;
 }
 
 export interface Sketch {
